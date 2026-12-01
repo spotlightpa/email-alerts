@@ -1,6 +1,6 @@
 module github.com/spotlightpa/email-alerts
 
-go 1.27
+go 1.27.4
 
 require (
 	github.com/carlmjohnson/exitcode v0.20.2
@@ -9,6 +9,7 @@ require (
 	github.com/earthboundkid/emailx/v2 v2.24.1
 	github.com/earthboundkid/flagx/v2 v2.26.1
 	github.com/earthboundkid/gateway/v2 v2.26.1
+	github.com/earthboundkid/hmacsig v0.26.1
 	github.com/earthboundkid/mid v0.26.2
 	github.com/earthboundkid/resperr/v2 v2.26.1
 	github.com/earthboundkid/versioninfo/v2 v2.24.1

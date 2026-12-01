@@ -15,6 +15,7 @@ import (
 	"github.com/carlmjohnson/requests"
 	"github.com/earthboundkid/flagx/v2"
 	"github.com/earthboundkid/gateway/v2"
+	"github.com/earthboundkid/hmacsig"
 	"github.com/earthboundkid/versioninfo/v2"
 	"github.com/getsentry/sentry-go"
 	"github.com/spotlightpa/email-alerts/pkg/activecampaign"
@@ -58,7 +59,7 @@ func (app *appEnv) ParseArgs(args []string) error {
 	acHost := fs.String("active-campaign-host", "", "`host` URL for Active Campaign")
 	acKey := fs.String("active-campaign-api-key", "", "API `key` for Active Campaign")
 	turnKey := fs.String("turnstile-secret", "", "API `secret` for CloudFlare Turnstile")
-	fs.StringVar(&app.signingSecret, "signing-secret", "", "`secret` for signing tokens")
+	signingSecret := fs.String("signing-secret", "", "`secret` for signing tokens")
 	accountid := fs.String("maxmind-account-id", "", "`account id` with MaxMind")
 	licensekey := fs.String("maxmind-license-key", "", "`license key` with MaxMind")
 	if err := fs.Parse(args); err != nil {
@@ -78,17 +79,18 @@ func (app *appEnv) ParseArgs(args []string) error {
 	app.ac = activecampaign.New(*acHost, *acKey, cl)
 	app.tc = turnstile.New(*turnKey, cl)
 	app.maxcl = maxmind.New(*accountid, *licensekey, cl, app.l)
+	app.signer = hmacsig.NewSigner(*signingSecret)
 	return nil
 }
 
 type appEnv struct {
-	port          int
-	signingSecret string
-	l             *log.Logger
-	kb            *kickbox.Client
-	ac            activecampaign.Client
-	tc            turnstile.Client
-	maxcl         maxmind.Client
+	port   int
+	l      *log.Logger
+	kb     *kickbox.Client
+	ac     activecampaign.Client
+	tc     turnstile.Client
+	maxcl  maxmind.Client
+	signer hmacsig.Signer
 }
 
 func (app *appEnv) Exec() (err error) {
