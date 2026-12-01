@@ -1,11 +1,13 @@
 package emailalerts
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/earthboundkid/emailx/v2"
+	"github.com/earthboundkid/hmacsig"
 	"github.com/earthboundkid/resperr/v2"
 	"github.com/spotlightpa/email-alerts/pkg/activecampaign"
 	"github.com/spotlightpa/email-alerts/pkg/maxmind"
@@ -137,7 +139,6 @@ func (app *appEnv) postVerifySubscribe(w http.ResponseWriter, r *http.Request) h
 		}
 	}
 
-	now := time.Now()
 	messages := make([]string, 0) // Ensure non-null array in JSON
 	for listID, ok := range []bool{
 		activecampaign.ListMaster:          !foundAccount,
@@ -165,11 +166,11 @@ func (app *appEnv) postVerifySubscribe(w http.ResponseWriter, r *http.Request) h
 			ListID:       activecampaign.ListID(listID),
 			Status:       activecampaign.StatusActive,
 		}
-		msg := Message{CreatedAt: now}
+		msg := hmacsig.NewMessage(time.Now())
 		if err := msg.Encode(sub); err != nil {
 			return app.replyErr(err)
 		}
-		signed := app.signMessage(msg)
+		signed := app.signer.Sign(msg)
 		messages = append(messages, signed)
 	}
 	return app.replyJSON(messages)
@@ -181,12 +182,14 @@ func (app *appEnv) postListAdd(w http.ResponseWriter, r *http.Request) http.Hand
 	if err := app.readJSON(r, &req); err != nil {
 		return app.replyErr(err)
 	}
-	msg := app.unpackMessage(req)
-	if msg == nil {
-		return app.replyErr(resperr.E{M: "Message could not be verified."})
-	}
-	if !msg.ValidNow() {
+	msg, err := app.signer.Verify(time.Now(), req)
+	switch {
+	case err == nil:
+		// continue
+	case errors.Is(err, hmacsig.ErrExpired):
 		return app.replyErr(resperr.E{M: "Request expired. Try again."})
+	default:
+		return app.replyErr(resperr.E{M: "Message could not be verified."})
 	}
 	var sub ListAdd
 	if err := msg.Decode(&sub); err != nil {

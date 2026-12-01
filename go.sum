@@ -16,6 +16,8 @@ github.com/earthboundkid/flagx/v2 v2.26.1 h1:Q9sMXz2Shbq7ApT6HhhJd0SPg8wzOVlyABe
 github.com/earthboundkid/flagx/v2 v2.26.1/go.mod h1:qoVYod2GY+6ocjPBEVtm1h3L09Qqwx8deJAzLBpHLOs=
 github.com/earthboundkid/gateway/v2 v2.26.1 h1:8UoqhB9ZQOAK3mWRgJuFhfCsnZB7ynOVDTygvdK9TJE=
 github.com/earthboundkid/gateway/v2 v2.26.1/go.mod h1:tz++YAgks600Qj5j62qbnb2zoaoxfcd4xdAVNrqMU4g=
+github.com/earthboundkid/hmacsig v0.26.1 h1:+54bSRq4QJmQtoKYUg3zilrX/185zKv2amuvb2WVZQQ=
+github.com/earthboundkid/hmacsig v0.26.1/go.mod h1:2LnNcd8R5PvcpXCT2unKBZIw62/Ecb/mJZR6NcNXHCs=
 github.com/earthboundkid/mid v0.26.2 h1:t9zRnMnnO939v5V2vVhf5EOlij5DQ2fhtwDDHRywZf8=
 github.com/earthboundkid/mid v0.26.2/go.mod h1:qJm0z8QxSm1AFsNzANi9Yje6Z26RNHLv6JvS8oMDoIU=
 github.com/earthboundkid/resperr/v2 v2.26.1 h1:zR4uT98CRMm73AcKFv5i7YzjCeyq8qvtmFF8gv7Iydc=

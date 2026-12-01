@@ -10,45 +10,33 @@ import (
 	"github.com/carlmjohnson/requests"
 	"github.com/carlmjohnson/requests/reqtest"
 	"github.com/earthboundkid/assert"
+	"github.com/earthboundkid/hmacsig"
 	"github.com/spotlightpa/email-alerts/pkg/activecampaign"
 	"github.com/spotlightpa/email-alerts/pkg/kickbox"
 	"github.com/spotlightpa/email-alerts/pkg/maxmind"
 )
 
-func fixIP(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.RemoteAddr = "N/A"
-		h.ServeHTTP(w, r)
-	})
-}
-
 func TestEndToEnd(t *testing.T) {
-	tt := assert.FailsNow(t)
-	cl := http.Client{}
-	cl.Transport = reqtest.Replay("testdata")
+	cl := http.Client{Transport: reqtest.Replay("testdata")}
 	app := appEnv{
-		l:             log.Default(),
-		kb:            kickbox.New("", log.Default(), &cl),
-		ac:            activecampaign.New("", "", &cl),
-		maxcl:         maxmind.New("", "", &cl, log.Default()),
-		signingSecret: "abc123",
+		l:      log.Default(),
+		kb:     kickbox.New("", log.Default(), &cl),
+		ac:     activecampaign.New("", "", &cl),
+		maxcl:  maxmind.New("", "", &cl, log.Default()),
+		signer: hmacsig.NewSigner("abc123"),
 	}
 
-	srv := httptest.NewServer(fixIP(app.routes()))
-	defer srv.Close()
-
 	var token string
-	rb := requests.New(reqtest.Server(srv))
+	rb := requests.New(reqtest.Server(httptest.NewTestServer(t, app.routes())))
 
-	{ // Should fail if no JSON
+	assert.Run(t, "fail if no JSON", func(be assert.TB) {
 		err := rb.Clone().
 			Path("/api/verify-subscribe").
 			BodyJSON(nil).
 			CheckStatus(400).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // Should fail if no token
+		be.NilError(err)
+	}).Run("fail if no token", func(be assert.TB) {
 		var res any
 		err := rb.Clone().
 			Path("/api/verify-subscribe").
@@ -58,9 +46,8 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(400).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // Get a token
+		be.NilError(err)
+	}).Run("get a token", func(be assert.TB) {
 		var data struct {
 			Data string
 		}
@@ -68,11 +55,10 @@ func TestEndToEnd(t *testing.T) {
 			Path("/api/token").
 			ToJSON(&data).
 			Fetch(t.Context())
-		tt.NilError(err)
-		tt.Match(data.Data, `\.`)
+		be.NilError(err)
+		be.Match(data.Data, `\.`)
 		token = data.Data
-	}
-	{ // Use token for request
+	}).Run("use token for request", func(be assert.TB) {
 		var res any
 		err := rb.Clone().
 			Path("/api/verify-subscribe").
@@ -83,17 +69,15 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(200).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // Should fail if no JSON
+		be.NilError(err)
+	}).Run("fail if no JSON", func(be assert.TB) {
 		err := rb.Clone().
 			Path("/api/list-add").
 			BodyJSON(nil).
 			CheckStatus(400).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // Should fail if no signature
+		be.NilError(err)
+	}).Run("fail if no signature", func(be assert.TB) {
 		var res any
 		err := rb.Clone().
 			Path("/api/list-add").
@@ -101,14 +85,13 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(400).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // fail future messages
-		msg := Message{CreatedAt: time.Now().AddDate(1, 0, 0)}
+		be.NilError(err)
+	}).Run("fail future messages", func(be assert.TB) {
+		msg := hmacsig.Message{CreatedAt: time.Now().AddDate(1, 0, 0), ExpiresAt: time.Now().Add(5 * time.Minute)}
 		msg.Encode(ListAdd{
 			EmailAddress: "john@doe.org",
 		})
-		signedMsg := app.signMessage(msg)
+		signedMsg := app.signer.Sign(msg)
 		var res any
 		err := rb.Clone().
 			Path("/api/list-add").
@@ -116,14 +99,13 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(400).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // fail old messages
-		msg := Message{CreatedAt: time.Now().AddDate(0, 0, -1)}
+		be.NilError(err)
+	}).Run("fail old messages", func(be assert.TB) {
+		msg := hmacsig.NewMessage(time.Now().AddDate(0, 0, -1))
 		msg.Encode(ListAdd{
 			EmailAddress: "john@doe.org",
 		})
-		signedMsg := app.signMessage(msg)
+		signedMsg := app.signer.Sign(msg)
 		var res any
 		err := rb.Clone().
 			Path("/api/list-add").
@@ -131,14 +113,13 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(400).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
-	{ // accept a signed, current message
-		msg := Message{CreatedAt: time.Now()}
+		be.NilError(err)
+	}).Run("accept a signed, current message", func(be assert.TB) {
+		msg := hmacsig.NewMessage(time.Now())
 		msg.Encode(ListAdd{
 			EmailAddress: "john@doe.org",
 		})
-		signedMsg := app.signMessage(msg)
+		signedMsg := app.signer.Sign(msg)
 		var res any
 		err := rb.Clone().
 			Path("/api/list-add").
@@ -146,6 +127,6 @@ func TestEndToEnd(t *testing.T) {
 			CheckStatus(200).
 			ToJSON(&res).
 			Fetch(t.Context())
-		tt.NilError(err)
-	}
+		be.NilError(err)
+	})
 }

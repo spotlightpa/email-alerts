@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/earthboundkid/hmacsig"
 	"github.com/earthboundkid/mid"
 	"github.com/earthboundkid/resperr/v2"
 	"github.com/earthboundkid/versioninfo/v2"
@@ -83,13 +84,12 @@ func (app *appEnv) logErr(ctx context.Context, err error) {
 }
 
 func (app *appEnv) createToken(now time.Time) string {
-	msg := Message{CreatedAt: now}
-	return app.signMessage(msg)
+	return app.signer.Sign(hmacsig.NewMessage(now))
 }
 
 func (app *appEnv) verifyToken(now time.Time, token string) bool {
-	msg := app.unpackMessage(token)
-	return msg != nil && msg.Body == "" && msg.ValidAt(now)
+	msg, err := app.signer.Verify(now, token)
+	return err == nil && msg != nil && msg.Payload == ""
 }
 
 func timeoutMiddleware(timeout time.Duration) mid.Middleware {

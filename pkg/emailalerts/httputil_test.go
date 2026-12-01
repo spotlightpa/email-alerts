@@ -5,11 +5,12 @@ import (
 	"time"
 
 	"github.com/earthboundkid/assert"
+	"github.com/earthboundkid/hmacsig"
 )
 
 func TestVerifyToken(t *testing.T) {
 	app := &appEnv{
-		signingSecret: "test-secret-key",
+		signer: hmacsig.NewSigner("test-secret-key"),
 	}
 
 	baseTime := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -25,11 +26,11 @@ func TestVerifyToken(t *testing.T) {
 			valid:        true,
 		},
 		"expired token": {
-			sinceSigning: validityWindow + 1,
+			sinceSigning: hmacsig.ValidityWindow + 1,
 			valid:        false,
 		},
 		"future token beyond window": {
-			sinceSigning: -1,
+			sinceSigning: -hmacsig.MaxClockSkew,
 			valid:        false,
 		},
 		"malformed token - no separator": {
@@ -47,7 +48,7 @@ func TestVerifyToken(t *testing.T) {
 			valid:        false,
 			setupFunc: func() string {
 				// Create token with different secret
-				wrongApp := &appEnv{signingSecret: "wrong-secret"}
+				wrongApp := &appEnv{signer: hmacsig.NewSigner("wrong-key")}
 				return wrongApp.createToken(baseTime)
 			},
 		},
@@ -60,7 +61,7 @@ func TestVerifyToken(t *testing.T) {
 		},
 		"Hardcoded valid": {
 			sinceSigning: 1 * time.Minute,
-			token:        "B1-pzvvUsrttRA53aYqe7C4fIGYK-LKCNtra5RTVg2A=.LH8DAQEHTWVzc2FnZQH_gAABAgEEQm9keQEMAAEJQ3JlYXRlZEF0Af-CAAAAEP-BBQEBBFRpbWUB_4IAAAAU_4ACDwEAAAAO3SSgQAAAAAD__wA=",
+			token:        "itXCD0YIm9ThixS476XV0X4CNUvUf8blaZibSQ0GalY=.Pn8DAQEHTWVzc2FnZQH_gAABAwEHUGF5bG9hZAEMAAEJQ3JlYXRlZEF0Af-CAAEJRXhwaXJlc0F0Af-CAAAAEP-BBQEBBFRpbWUB_4IAAAAl_4ACDwEAAAAO3SSgOwAAAAD__wEPAQAAAA7dJKFsAAAAAP__AA==",
 			valid:        true,
 		},
 		"Hardcoded expired": {
@@ -84,5 +85,4 @@ func TestVerifyToken(t *testing.T) {
 		got := app.verifyToken(now, token)
 		be.Equal(got, tt.valid)
 	})
-
 }
